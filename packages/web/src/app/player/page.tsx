@@ -36,6 +36,7 @@ import { chosenPlayer } from '@/lib/playback/player-choice';
 import {
   directUrl,
   requiredHeaders,
+  useResolvedPlayerUrl,
   useYouTubeStream,
 } from '@/lib/playback/stream';
 import { nextVersions, noteStarted, noteFailed } from '@/lib/playback/failover';
@@ -164,6 +165,8 @@ interface PlayerProps {
   local?: Download;
   /** A YouTube version's stream. */
   youTube?: string;
+  /** The final browser-playable URL, after resolving a live HLS session. */
+  url?: string;
   /** A version the app's engine streams, where it serves it. */
   engine?: { url: string; stream?: EngineStream };
   /** Whether the cover still hides the player, until its first frame. */
@@ -284,6 +287,16 @@ export function PlayerPage({
   const youTube = useYouTubeStream(youTubeId);
   const fromEngine =
     !playing && !local && !!source && streamsFromEngine(source);
+  const resolvedUrl = useResolvedPlayerUrl(
+    client,
+    itemId,
+    source,
+    !playing &&
+      !local &&
+      !youTubeId &&
+      !fromEngine &&
+      !currentHost().player
+  );
   const engine = useEngineStart(client, itemId, source, fromEngine);
   const engineStream = playing?.engine?.stream;
   React.useEffect(() => () => engineStream?.close(), [engineStream]);
@@ -330,7 +343,8 @@ export function PlayerPage({
     (!youTubeId || youTube.data) &&
     (!fromEngine || (opened && !won)) &&
     !playback.isLoading &&
-    !picks.isLoading
+    !picks.isLoading &&
+    !resolvedUrl.isLoading
   ) {
     const player = chosenPlayer();
     setPlaying({
@@ -341,6 +355,7 @@ export function PlayerPage({
       launched: player.kind === 'launched' ? player : undefined,
       local,
       youTube: youTube.data ?? undefined,
+      url: resolvedUrl.data,
       engine: opened ? { url: opened.url, stream: opened.stream } : undefined,
     });
   }
@@ -352,6 +367,7 @@ export function PlayerPage({
     playback.isLoading ||
     picks.isLoading ||
     youTube.isLoading ||
+    resolvedUrl.isLoading ||
     (fromEngine && !engine.opened && !engine.failed) ||
     (missing && !channel);
   useFullWindowFor(mini || (!playing && !loading));
@@ -874,6 +890,7 @@ function Player({
   launched,
   local,
   youTube,
+  url,
   engine,
   onCovered,
   playlist,
@@ -993,7 +1010,7 @@ function Player({
     item,
     url: local?.local
       ? local.local.video
-      : (youTube ?? engine?.url ?? directUrl(client, item.Id!, source)),
+      : (youTube ?? engine?.url ?? url ?? directUrl(client, item.Id!, source)),
     headers: local?.local ? undefined : requiredHeaders(source),
     subtitleUrl: local ? localSubtitle : undefined,
     laterSubtitles,

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { JellyfinClient } from '@/lib/jellyfin/client';
 import { currentHost } from '@/lib/hosts';
 import type { SourceInfo } from '@/lib/jellyfin/types';
+import { isHlsUrl, resolveLiveHlsRedirect } from './live-hls-url';
 
 /**
  * The server's stream route. A player cannot send the sign-in header, so the
@@ -65,13 +66,54 @@ async function youTubeStream(id: string): Promise<string | null> {
   return (await currentHost().resolveYouTube?.(id))?.url ?? null;
 }
 
+export async function resolveLiveHlsUrl(
+  url: string,
+  source: SourceInfo
+): Promise<string> {
+  // Some IPTV servers mint an opaque HLS session with a redirect. HLS clients
+  // can keep polling the entry URL instead of the final URL, which mints a new
+  // viewer on every playlist refresh. Resolve it once before the player opens.
+  return resolveLiveHlsRedirect(
+    url,
+    !!source.IsInfiniteStream,
+    requiredHeaders(source)
+  );
+}
+
 export async function playerUrl(
   client: JellyfinClient,
   itemId: string,
   source: SourceInfo
 ): Promise<string | null> {
   const id = source.aiostreams?.ytId;
-  return id ? youTubeStream(id) : directUrl(client, itemId, source);
+  const url = directUrl(client, itemId, source);
+  return id ? youTubeStream(id) : resolveLiveHlsUrl(url, source);
+}
+
+/** Resolves a live HLS session before the page mounts either browser engine. */
+export function useResolvedPlayerUrl(
+  client: JellyfinClient,
+  itemId: string,
+  source: SourceInfo | undefined,
+  enabled: boolean
+) {
+  const url = source ? directUrl(client, itemId, source) : undefined;
+  const resolves =
+    enabled &&
+    !!source?.IsInfiniteStream &&
+    !!url &&
+    isHlsUrl(url);
+  const query = useQuery({
+    queryKey: ['resolved-player-url', source?.Id, url],
+    queryFn: () => resolveLiveHlsUrl(url!, source!),
+    enabled: resolves,
+    gcTime: 0,
+    retry: false,
+  });
+  return {
+    data: resolves ? query.data : url,
+    isLoading: resolves && query.isLoading,
+  };
 }
 
 /** Asked for on every play, as YouTube's links expire. */
