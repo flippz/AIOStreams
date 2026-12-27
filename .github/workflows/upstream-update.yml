@@ -1,0 +1,48 @@
+name: Prepare Upstream Update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: custom
+          fetch-depth: 0
+      - name: Merge upstream into an update branch
+        id: merge
+        run: |
+          git remote add upstream https://github.com/Viren070/AIOStreams.git
+          git fetch --no-tags upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo 'changed=false' >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          branch="upstream-sync-${GITHUB_RUN_ID}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git merge --no-edit upstream/main
+          git push --set-upstream origin "$branch"
+          echo "changed=true" >>"$GITHUB_OUTPUT"
+          echo "branch=$branch" >>"$GITHUB_OUTPUT"
+          echo "upstream=$(git rev-parse upstream/main)" >>"$GITHUB_OUTPUT"
+      - name: Open update pull request
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ steps.merge.outputs.branch }}
+          UPSTREAM: ${{ steps.merge.outputs.upstream }}
+        run: |
+          gh pr create \
+            --base custom \
+            --head "$BRANCH" \
+            --title "chore(custom): merge upstream ${UPSTREAM:0:9}" \
+            --body $'Manual upstream update.\n\nDo not deploy until custom CI and the live-HLS acceptance check pass.'

@@ -1,0 +1,72 @@
+name: Verify and Build Custom Image
+
+on:
+  pull_request:
+    branches: [custom]
+  push:
+    branches: [custom]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Core tests
+        run: pnpm -F @aiostreams/core test
+      - name: Core build
+        run: pnpm -F @aiostreams/core build
+      - name: Redirected live-HLS resolver tests
+        run: pnpm -F @aiostreams/web exec vitest run src/lib/playback/live-hls-url.test.ts
+      - name: Web typecheck
+        run: pnpm -F @aiostreams/web typecheck
+      - name: Web lint
+        run: pnpm -F @aiostreams/web lint
+      - name: Web production build
+        run: pnpm -F @aiostreams/web build
+
+  image:
+    if: github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Generate custom build metadata
+        run: node scripts/generateMetadata.cjs --channel=dev --ref=custom-${GITHUB_SHA::9} --commit=$GITHUB_SHA
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/aiostreams-custom:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/aiostreams-custom:custom-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
