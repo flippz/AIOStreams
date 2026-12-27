@@ -22,6 +22,7 @@ import {
   parseExtras,
   programmesOf,
 } from '../livetv/index.js';
+import { rewriteDirectStreamUrl } from '../../streams/direct-stream.js';
 
 export const XtreamConfigSchema = z.object({
   server: z.string().min(1),
@@ -163,11 +164,13 @@ export class XtreamAddon {
       if (days && ref.start >= now - days * DAY)
         return [
           {
-            url: this.client.archiveUrl(
-              ref.streamId,
-              ref.start,
-              Math.ceil((ref.end - ref.start) / 60),
-              lineup.timeZone
+            url: rewriteDirectStreamUrl(
+              this.client.archiveUrl(
+                ref.streamId,
+                ref.start,
+                Math.ceil((ref.end - ref.start) / 60),
+                lineup.timeZone
+              )
             ),
             name: 'Xtream',
             description: 'Catch-up',
@@ -180,13 +183,18 @@ export class XtreamAddon {
     const formats = lineup.formats.length ? lineup.formats : ['m3u8', 'ts'];
     return [...formats]
       .sort((a, b) => (a === 'm3u8' ? -1 : b === 'm3u8' ? 1 : 0))
-      .map((format) => ({
-        url: this.client.liveUrl(ref.streamId, format),
-        name: 'Xtream',
-        description: format === 'm3u8' ? 'HLS' : 'MPEG-TS',
-        behaviorHints:
-          format === 'ts' ? { notWebReady: true, ...proxied } : proxied,
-      }));
+      .map((format) => {
+        const sourceUrl = this.client.liveUrl(ref.streamId, format);
+        const url = rewriteDirectStreamUrl(sourceUrl);
+        const direct = url !== sourceUrl ? ' direct' : '';
+        return {
+          url,
+          name: 'Xtream',
+          description: `${format === 'm3u8' ? 'HLS' : 'MPEG-TS'}${direct}`,
+          behaviorHints:
+            format === 'ts' ? { notWebReady: true, ...proxied } : proxied,
+        };
+      });
   }
 
   /** `<prefix><stream id>` for a channel, `:<start>:<end>` after it for a programme. */

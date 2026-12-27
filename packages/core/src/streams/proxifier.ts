@@ -6,6 +6,7 @@ import { createProxy } from '../proxy/index.js';
 import { PLAYBACK_PATH_PREFIX } from '../debrid/utils.js';
 import { mediaInfoIdentity } from '../media-info/identity.js';
 import { isTrustedAddon } from '../presets/trust.js';
+import { isDirectPublicStreamUrl } from './direct-stream.js';
 
 const logger = createLogger('proxy');
 
@@ -51,6 +52,11 @@ export function evaluateProxyStream(
     );
     return 'skip';
   }
+  // This explicitly configured public route already authenticates and forwards
+  // the live/catch-up stream, so AIOStreams stays out of the media path.
+  if (isDirectPublicStreamUrl(streamUrl)) {
+    return 'skip';
+  }
   // do not proxy the stream if it is a nzbdav/altmount stream from a built-in addon and the proxy is not the built-in proxy (i.e. only allow using built-in proxy for these)
   if (
     stream.service &&
@@ -66,7 +72,9 @@ export function evaluateProxyStream(
   if (
     streamUrl.host === proxyUrl.host &&
     // check for proxy endpoint for stremthru, not needed for mediaflow as all mediaflow links are proxied
-    (proxy.id === 'mediaflow' || streamUrl.pathname.includes('/v0/proxy'))
+    (proxy.id === 'mediaflow' ||
+      streamUrl.pathname.includes('/v0/proxy') ||
+      streamUrl.pathname.includes('/proxy/hls/'))
   ) {
     return 'mark-proxied';
   }
