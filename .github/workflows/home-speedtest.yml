@@ -7,26 +7,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Measure and write result
+      - uses: actions/checkout@v4
+        with:
+          ref: temp-speedtest
+      - name: Measure
         run: |
           CALIB=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 60 https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 || echo fail)
           A=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin || echo fail)
           B=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin || echo fail)
-          printf "github_calib=%s B/s\nhome_try1=%s B/s\nhome_try2=%s B/s\n" "$CALIB" "$A" "$B"
-          printf "github_calib=%s B/s\nhome_try1=%s B/s\nhome_try2=%s B/s\n" "$CALIB" "$A" "$B" > result.txt
-          git config user.email kai@flippz && git config user.name kai
-          git init -q . && git checkout -q temp-speedtest 2>/dev/null || true
-          git fetch -q origin temp-speedtest || true
-          git checkout -q temp-speedtest 2>/dev/null || git switch -c q
-          git fetch -q origin temp-speedtest:refs/remotes/origin/t 2>/dev/null || true
-          git add result.txt 2>/dev/null || true
-          git commit -q -m "speedtest result" 2>/dev/null || true
-          git push -q https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/flippz/AIOStreams temp-speedtest --force 2>/dev/null || echo push-failed
-          git config --global --add safe.directory '*'
-          git init -q tmprepo && cd tmprepo
-          git remote add origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/flippz/AIOStreams
-          git fetch -q origin temp-speedtest
-          git checkout -q FETCH_HEAD
-          cd ..
-          cp result.txt tmprepo/ && cd tmprepo
-          git add result.txt && git commit -q -m "speedtest result" && git push -q origin temp-speedtest && echo PUSHED-OK
+          printf "github_calib=%s B/s\nhome_try1=%s B/s\nhome_try2=%s B/s\n" "$CALIB" "$A" "$B" | tee speedtest-result.txt
+          python3 - <<'PY'
+          import re
+          for line in open('speedtest-result.txt'):
+              m = re.match(r'(\S+)=(\S+) B/s', line)
+              if m: print(m.group(1), f"{float(m.group(2))/131072:.1f} Mbps")
+          PY
+      - name: Commit
+        run: |
+          git config user.email kai@localhost && git config user.name kai
+          git add speedtest-result.txt && git commit -m "speedtest result" && git push
