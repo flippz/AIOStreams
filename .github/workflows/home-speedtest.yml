@@ -6,9 +6,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download from home
+        id: dl
         run: |
-          echo "=== baseline github download speed (calibration) ==="
-          curl -o /dev/null -s -w "github-calib: %{speed_download} B/s\n" https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 || true
-          echo "=== home -> githubrunner ==="
-          curl -o /dev/null -s -w "home: %{speed_download} B/s code=%{http_code}\n" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin
-          curl -o /dev/null -s -w "home2: %{speed_download} B/s code=%{http_code}\n" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin
+          CALIB=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 60 https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 || echo fail)
+          A=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin || echo fail)
+          B=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin || echo fail)
+          MSG="github_calib=${CALIB} B/s | home_try1=${A} B/s | home_try2=${B} B/s"
+          echo "$MSG"
+          {
+            echo "results <<EOF"
+            echo "$MSG"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Write result to repo
+        run: |
+          gh api repos/flippz/AIOStreams/actions/runs/${{ github.run_id }} 2>/dev/null >/dev/null || true
+          echo "${{ steps.dl.outputs.results }}" > /tmp/result.txt
+          curl -s -o /dev/null -w "written=%{http_code}\n" \
+            -X PUT \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/flippz/AIOStreams/contents/speedtest-result.txt?ref=temp-speedtest \
+            -d "{\"message\":\"speedtest result\",\"content\":\"$(base64 -w0 /tmp/result.txt)\",\"branch\":\"temp-speedtest\"}"
