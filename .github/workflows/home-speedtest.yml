@@ -7,26 +7,26 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Download from home
-        id: dl
+      - name: Measure and write result
         run: |
           CALIB=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 60 https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 || echo fail)
           A=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin || echo fail)
           B=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin || echo fail)
-          MSG="github_calib=${CALIB} B/s | home_try1=${A} B/s | home_try2=${B} B/s"
-          echo "$MSG"
-          {
-            echo "results <<EOF"
-            echo "$MSG"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - name: Write result to repo
-        run: |
-          gh api repos/flippz/AIOStreams/actions/runs/${{ github.run_id }} 2>/dev/null >/dev/null || true
-          echo "${{ steps.dl.outputs.results }}" > /tmp/result.txt
-          curl -s -o /dev/null -w "written=%{http_code}\n" \
-            -X PUT \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/flippz/AIOStreams/contents/speedtest-result.txt?ref=temp-speedtest \
-            -d "{\"message\":\"speedtest result\",\"content\":\"$(base64 -w0 /tmp/result.txt)\",\"branch\":\"temp-speedtest\"}"
+          printf "github_calib=%s B/s\nhome_try1=%s B/s\nhome_try2=%s B/s\n" "$CALIB" "$A" "$B"
+          printf "github_calib=%s B/s\nhome_try1=%s B/s\nhome_try2=%s B/s\n" "$CALIB" "$A" "$B" > result.txt
+          git config user.email kai@flippz && git config user.name kai
+          git init -q . && git checkout -q temp-speedtest 2>/dev/null || true
+          git fetch -q origin temp-speedtest || true
+          git checkout -q temp-speedtest 2>/dev/null || git switch -c q
+          git fetch -q origin temp-speedtest:refs/remotes/origin/t 2>/dev/null || true
+          git add result.txt 2>/dev/null || true
+          git commit -q -m "speedtest result" 2>/dev/null || true
+          git push -q https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/flippz/AIOStreams temp-speedtest --force 2>/dev/null || echo push-failed
+          git config --global --add safe.directory '*'
+          git init -q tmprepo && cd tmprepo
+          git remote add origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/flippz/AIOStreams
+          git fetch -q origin temp-speedtest
+          git checkout -q FETCH_HEAD
+          cd ..
+          cp result.txt tmprepo/ && cd tmprepo
+          git add result.txt && git commit -q -m "speedtest result" && git push -q origin temp-speedtest && echo PUSHED-OK
