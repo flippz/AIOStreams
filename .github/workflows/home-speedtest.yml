@@ -1,0 +1,14 @@
+name: Home Upload Speedtest
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download from home
+        run: |
+          echo "=== baseline github download speed (calibration) ==="
+          curl -o /dev/null -s -w "github-calib: %{speed_download} B/s\n" https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 || true
+          echo "=== home -> githubrunner ==="
+          curl -o /dev/null -s -w "home: %{speed_download} B/s code=%{http_code}\n" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin
+          curl -o /dev/null -s -w "home2: %{speed_download} B/s code=%{http_code}\n" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin
