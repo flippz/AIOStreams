@@ -13,8 +13,8 @@ jobs:
       - name: Measure
         run: |
           CALIB=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 60 https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 || echo fail)
-          A=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin || echo fail)
-          B=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://flippy.gudd.no/speedtest/20mb.bin || echo fail)
+          A=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://kai.gudd.no/speedtest/20mb.bin || echo fail)
+          B=$(curl -o /dev/null -s -w "%{speed_download}" --max-time 120 https://kai.gudd.no/speedtest/20mb.bin || echo fail)
           printf "github_calib=%s B/s\nhome_try1=%s B/s\nhome_try2=%s B/s\n" "$CALIB" "$A" "$B" | tee speedtest-result.txt
           python3 - <<'PY'
           import re
