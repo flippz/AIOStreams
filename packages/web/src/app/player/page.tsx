@@ -512,9 +512,16 @@ function useNextVersion(
   const infoOptions = usePlaybackInfoOptions();
   return async (startMs: number): Promise<boolean> => {
     noteFailed(item.Id!, source);
-    const info = await queryClient
-      .fetchQuery(infoOptions(item.Id!))
-      .catch(() => undefined);
+    const options = infoOptions(item.Id!);
+    const after = (versions: SourceInfo[]) =>
+      nextVersions(item.Id!, versions, source)[0];
+    const next =
+      after(playableSources(queryClient.getQueryData(options.queryKey))) ??
+      after(
+        playableSources(
+          await queryClient.fetchQuery(options).catch(() => undefined)
+        )
+      );
     const playing = titleOf(playbackNow());
     if (
       !playing ||
@@ -522,7 +529,6 @@ function useNextVersion(
       playing.sourceId !== source.Id
     )
       return true;
-    const next = nextVersions(item.Id!, playableSources(info), source)[0];
     if (!next) return false;
     appLog('info', `failover: version ${source.Id} failed`);
     playOn({ itemId: item.Id!, sourceId: next.Id!, startMs, playlist });
@@ -1004,7 +1010,17 @@ function Player({
       pictures: trickplayFeed(client, item, source),
     };
   }, [local, youTube, client, item, source]);
-  const laterSubtitles = useLaterSubtitles(item.Id!, source, !local?.local);
+  // Our live-HLS sessions resolve to a stable final URL in `url`; prefer it
+  // over the entry URL so the file read opens the same session the player does.
+  const streamed =
+    engine?.url ?? url ?? directUrl(client, item.Id!, source);
+  const headers = local?.local ? undefined : requiredHeaders(source);
+  const laterSubtitles = useLaterSubtitles(
+    item.Id!,
+    source,
+    !local?.local,
+    youTube ? undefined : { url: streamed, headers }
+  );
   const own = usePlayer(engines, {
     client,
     item,
