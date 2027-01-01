@@ -44,6 +44,22 @@ CI publishes images from `custom` to GitHub Container Registry with two tags:
 
 CI builds and publishes; it does **not** deploy.
 
+## Changelog note for each build
+
+Every image build carries a short changelog note of what changed since the
+previous build, so a deploy can be reviewed without diffing commits by hand.
+Write it before (or with) the build and keep it in the PR that produces it:
+
+- scope: the upstream commits merged since the last build (count, release
+  version, upstream tip SHA) plus any custom commits added or dropped;
+- one line per user-facing change, marking which are upstream and which are
+  fork fixes, and flagging conflict resolutions that touched custom behavior;
+- the previous image tag/SHA being superseded, so rollback is one line.
+
+Format it as a short bullet list at the top of the merge/update PR body (or a
+`## Building` entry here) — not a full changelog dump; `CHANGELOG.md` already
+carries upstream's own entries.
+
 ## Required update checks
 
 Before deploying an upstream update:
