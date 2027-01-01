@@ -59,6 +59,31 @@ Before deploying an upstream update:
 
 Remove a custom commit when upstream contains an equivalent verified fix.
 
+## When each custom fix can be retired
+
+Re-check these after every upstream merge, against the *merged tree* (not the
+changelog). A fix is redundant only when upstream implements the same behavior
+itself; comments or workarounds do not count.
+
+| Custom commit | Upstream equivalent to look for | Where to check |
+| --- | --- | --- |
+| `831c26733` fix(web): preserve redirected live HLS sessions | Any redirect/session pinning for live HLS URLs in web playback (upstream once closed an equivalent request as a workaround, not a fix) | `packages/web/src/lib/playback/` + `app/player/page.tsx` — is there `response.url`/`redirected` handling in the player path? |
+| `6cf991137` fix(core): preserve Unicode title search variants | A title-query builder that emits the un-transliterated variant alongside the transliterated one | `packages/core/src/builtins/base/debrid.ts` — does every title still go through plain `cleanTitle(...)`? |
+| `117040fc4` fix(core): route configured Xtream streams directly | An origin override for Xtream stream URLs, and a proxifier bypass for that route | `AIOSTREAMS_DIRECT_STREAM_*` in `packages/core/src/streams/direct-stream.ts` + the `/proxy/hls/` skip in `proxifier.ts` |
+
+Note: upstream issue #1906 ("Support overwriting the Live TV public base URL for
+Xtream") was closed pointing at `REQUEST_URL_MAPPINGS`, which the reporter said
+still leaves logo URLs on the local host. That is a workaround, not an
+equivalent to the direct route; keep `117040fc4` until upstream grows a real
+origin override.
+
+Watch this when merging: upstream's `useLaterSubtitles(..., { url, headers })`
+now range-reads the stream endpoint to hash the video file. That read opens the
+same URL the player does, so for live HLS it must receive the *resolved*
+session URL — the `player/page.tsx` conflict in the 2.39.5 merge was resolved
+that way. If a future merge drops that, live playback can mint a second
+session for subtitle lookups.
+
 ## Repository boundaries
 
 Do not commit `.env` files, credentials, databases, logs, private branding, or
